@@ -1,3 +1,5 @@
+name: package-bootimg
+
 on:
   workflow_dispatch:
     inputs:
@@ -65,12 +67,3 @@ jobs:
         with:
           name: xaga-bootimg
           path: out/boot.img
-EOF
-
-# Commit + push
-git add .github/workflows/package-bootimg.yml
-git commit -m "ci: add package-bootimg workflow"
-git push
-```
-
-**Sonra:** GitHub → Actions → `package-bootimg` → **Run workflow** → `kernel-run-id: 50070057622` → Run workflow.
