@@ -3,25 +3,32 @@ name: package-bootimg
 on:
   workflow_dispatch:
     inputs:
-      kernel-run-id:
-        description: "Kernel build run ID (from previous successful build)"
+      release-tag:
+        description: "Release tag to download kernel from"
         required: true
-        default: "50070057622"
-      kernel-artifact-name:
-        description: "Artifact name from kernel build"
+        default: "v1"
+      asset-name:
+        description: "Asset zip file name in the release"
         required: true
-        default: "xaga-kernel"
+        default: "xaga-kernel.zip"
 
 jobs:
   package:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - name: Download kernel artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ github.event.inputs.kernel-artifact-name }}
-          run-id: ${{ github.event.inputs.kernel-run-id }}
-          path: kernel-artifacts
+      - name: Download and extract kernel from Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p kernel-artifacts
+          gh release download "${{ github.event.inputs.release-tag }}" \
+            --repo "${{ github.repository }}" \
+            --pattern "${{ github.event.inputs.asset-name }}" \
+            --dir kernel-artifacts
+          unzip -q "kernel-artifacts/${{ github.event.inputs.asset-name }}" -d kernel-artifacts/
+          rm "kernel-artifacts/${{ github.event.inputs.asset-name }}"
 
       - name: Verify kernel artifacts
         run: |
@@ -32,7 +39,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y android-sdk-libmkbootimg abootimg gzip cpio
+          sudo apt-get install -y android-sdk-libmkbootimg abootimg gzip cpio unzip
 
       - name: Build Initramfs
         run: |
