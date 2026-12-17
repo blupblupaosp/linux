@@ -1,0 +1,76 @@
+on:
+  workflow_dispatch:
+    inputs:
+      kernel-run-id:
+        description: "Kernel build run ID (from previous successful build)"
+        required: true
+        default: "50070057622"
+      kernel-artifact-name:
+        description: "Artifact name from kernel build"
+        required: true
+        default: "xaga-kernel"
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download kernel artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ github.event.inputs.kernel-artifact-name }}
+          run-id: ${{ github.event.inputs.kernel-run-id }}
+          path: kernel-artifacts
+
+      - name: Verify kernel artifacts
+        run: |
+          ls -la kernel-artifacts/
+          test -f kernel-artifacts/Image || exit 1
+          test -f kernel-artifacts/mt6895-xiaomi-xaga.dtb || exit 1
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y android-sdk-libmkbootimg abootimg gzip cpio
+
+      - name: Build Initramfs
+        run: |
+          git clone https://github.com/MT6895-Mainline/initramfs
+          cd initramfs
+          make clean
+          make BOOT_PARTITION="/dev/block/by-name/userdata" \
+               NVDATA_PARTITION="/dev/block/by-name/nvdata"
+          cp initramfs.cpio.lz4 ../initramfs.cpio.lz4
+
+      - name: Package boot.img
+        run: |
+          mkdir -p out
+          cp kernel-artifacts/Image out/
+          cp kernel-artifacts/mt6895-xiaomi-xaga*.dtb out/ || true
+          cp kernel-artifacts/config out/ || true
+
+          gzip -n -9 -c out/Image > out/Image.gz
+          cat out/Image.gz out/mt6895-xiaomi-xaga.dtb > out/Image.gz-dtb
+
+          mkbootimg --kernel out/Image.gz-dtb \
+              --ramdisk initramfs.cpio.lz4 \
+              --base 0x3fff8000 --kernel_offset 0x8000 --pagesize 4096 \
+              --ramdisk_offset 0x26f08000 --tags_offset 0x07c88000 --dtb_offset 0x07c88000 \
+              --header_version 4 --os_version 16.0.0 --os_patch_level 2026-08 \
+              -o out/boot.img
+
+          ls -lh out/boot.img
+
+      - name: Upload boot.img
+        uses: actions/upload-artifact@v4
+        with:
+          name: xaga-bootimg
+          path: out/boot.img
+EOF
+
+# Commit + push
+git add .github/workflows/package-bootimg.yml
+git commit -m "ci: add package-bootimg workflow"
+git push
+```
+
+**Sonra:** GitHub → Actions → `package-bootimg` → **Run workflow** → `kernel-run-id: 50070057622` → Run workflow.
