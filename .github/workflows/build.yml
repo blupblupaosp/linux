@@ -1,0 +1,48 @@
+name: build-xaga
+on:
+  push:
+    branches: [ "7.3-mt6895-xiaomi-xaga" ]
+    paths: [ ".github/workflows/build.yml" ]
+  workflow_dispatch:
+
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Araclar
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm flex bison bc libssl-dev \
+            libelf-dev dwarves lz4 device-tree-compiler cpio python3
+
+      - name: Config
+        run: |
+          export ARCH=arm64 LLVM=1
+          make defconfig
+          scripts/kconfig/merge_config.sh -m .config arch/arm64/configs/xaga.config
+          scripts/config -d RUST
+          scripts/config -d DRM_PANIC_SCREEN_QR_CODE
+          scripts/config --set-str DRM_PANIC_SCREEN kmsg
+          make olddefconfig
+
+      - name: Build
+        run: |
+          export ARCH=arm64 LLVM=1
+          make -j$(nproc) Image Image.lz4 dtbs
+
+      - name: Topla
+        run: |
+          mkdir out
+          cp arch/arm64/boot/Image out/
+          cp arch/arm64/boot/Image.lz4 out/ || true
+          cp arch/arm64/boot/dts/mediatek/mt6895-xiaomi-xaga*.dtb out/ || true
+          cp .config out/config
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xaga-kernel
+          path: out/
